@@ -16,7 +16,7 @@ interface QuestionCount {
 }
 
 interface EditableQuestion {
-  id?: string; // existing DB id, undefined if new
+  id?: string;
   question_text: string;
   option_a: string;
   option_b: string;
@@ -24,8 +24,8 @@ interface EditableQuestion {
   option_d: string;
   correct_option: string;
   image_url?: string | null;
-  image_preview?: string | null; // local preview only
-  image_file?: File | null; // pending upload
+  image_preview?: string | null;
+  image_file?: File | null;
 }
 
 interface BroadRow {
@@ -44,7 +44,6 @@ function typeColor(t: string) {
   return 'bg-gray-100 text-gray-600 border border-gray-200';
 }
 
-// Compress image in browser to WebP before upload
 async function compressImage(file: File, maxW = 800, quality = 0.75): Promise<Blob> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -92,7 +91,7 @@ export default function AdminPage() {
 
   useEffect(() => { refreshStorage(); }, []);
 
-  const tabs = ['Classes & Subjects', 'Students', 'Questions', 'Tests', 'Results', 'Settings'];
+  const tabs = ['Classes & Subjects', 'Students', 'Questions', 'Tests', 'Results', 'Teachers', 'Settings'];
 
   return (
     <div className="min-h-screen bg-quest-light">
@@ -148,7 +147,193 @@ export default function AdminPage() {
         {tab === 2 && <QuestionsTab onStorageChange={refreshStorage} />}
         {tab === 3 && <TestsTab />}
         {tab === 4 && <ResultsTab />}
-        {tab === 5 && <SettingsTab />}
+        {tab === 5 && <TeachersTab />}
+        {tab === 6 && <SettingsTab />}
+      </div>
+    </div>
+  );
+}
+
+// ── Teachers Tab ───────────────────────────────────────────────────────────
+function TeachersTab() {
+  const [teachers, setTeachers] = useState<any[]>([]);
+  const [classes, setClasses] = useState<ClassRecord[]>([]);
+  const [subjects, setSubjects] = useState<Subject[]>([]);
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+
+  const emptyForm = { name: '', username: '', password: '', class_ids: [] as string[], subject_ids: [] as string[] };
+  const [form, setForm] = useState(emptyForm);
+
+  async function load() {
+    const { data: cd } = await supabase.from('classes').select('*').order('name');
+    const { data: sd } = await supabase.from('subjects').select('*').order('name');
+    const { data: td } = await supabase.from('teachers').select('*').order('name');
+    if (cd) setClasses(cd as ClassRecord[]);
+    if (sd) setSubjects(sd as Subject[]);
+    if (td) setTeachers(td);
+  }
+
+  useEffect(() => { load(); }, []);
+
+  function toggleClass(id: string) {
+    setForm(f => ({
+      ...f,
+      class_ids: f.class_ids.includes(id) ? f.class_ids.filter(x => x !== id) : [...f.class_ids, id],
+    }));
+  }
+
+  function toggleSubject(id: string) {
+    setForm(f => ({
+      ...f,
+      subject_ids: f.subject_ids.includes(id) ? f.subject_ids.filter(x => x !== id) : [...f.subject_ids, id],
+    }));
+  }
+
+  function startEdit(t: any) {
+    setEditingId(t.id);
+    setForm({ name: t.name, username: t.username, password: t.password, class_ids: t.class_ids ?? [], subject_ids: t.subject_ids ?? [] });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function cancelEdit() { setEditingId(null); setForm(emptyForm); setErr(''); setMsg(''); }
+
+  async function saveTeacher(e: React.FormEvent) {
+    e.preventDefault();
+    setErr(''); setMsg('');
+    if (!form.name.trim() || !form.username.trim() || !form.password.trim()) {
+      setErr('Name, username and password are required.'); return;
+    }
+    setSaving(true);
+
+    const payload = {
+      name: form.name.trim(),
+      username: form.username.trim().toLowerCase(),
+      password: form.password,
+      class_ids: form.class_ids,
+      subject_ids: form.subject_ids,
+    };
+
+    const res = await fetch('/api/admin-teachers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(editingId ? { ...payload, id: editingId } : payload),
+    });
+    const json = await res.json();
+    if (!res.ok) { setErr(json.error || 'Failed to save teacher'); setSaving(false); return; }
+    setMsg(editingId ? 'Teacher updated.' : 'Teacher created.');
+    setEditingId(null); setForm(emptyForm); load();
+    setSaving(false);
+  }
+
+  async function deleteTeacher(id: string, name: string) {
+    if (!confirm(`Delete teacher "${name}"?`)) return;
+    const res = await fetch('/api/admin-teachers', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    });
+    if (!res.ok) setErr('Delete failed');
+    else { setMsg('Teacher deleted.'); load(); }
+  }
+
+  function getNames(ids: string[], list: { id: string; name: string }[]) {
+    return ids.map(id => list.find(x => x.id === id)?.name ?? id).join(', ') || '—';
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className={`card ${editingId ? 'border-2 border-quest-accent' : ''}`}>
+        <div className="flex items-center justify-between mb-4">
+          <SectionTitle>{editingId ? '✏️ Edit Teacher' : 'Add Teacher'}</SectionTitle>
+          {editingId && <button onClick={cancelEdit} className="text-xs text-gray-500 hover:text-red-600 font-medium">✕ Cancel</button>}
+        </div>
+        <Alert type="success" msg={msg} />
+        <Alert type="error" msg={err} />
+        <form onSubmit={saveTeacher} className="space-y-4">
+          <div className="grid sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
+              <input className="input" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} placeholder="e.g. Mrs Adebayo" required />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Username</label>
+              <input className="input" value={form.username} onChange={e => setForm({ ...form, username: e.target.value.toLowerCase() })} placeholder="e.g. adebayo" required autoComplete="off" />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Password</label>
+              <input className="input" type="text" value={form.password} onChange={e => setForm({ ...form, password: e.target.value })} placeholder="Set a password" required autoComplete="new-password" />
+            </div>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-6">
+            <div>
+              <p className="text-sm font-medium text-gray-700 mb-2">Assigned Classes</p>
+              <div className="space-y-2 max-h-48 overflow-y-auto border border-blue-100 rounded-lg p-3 bg-blue-50/40">
+                {classes.length === 0 && <p className="text-xs text-gray-400">No classes yet. Add classes first.</p>}
+                {classes.map(c => (
+                  <label key={c.id} className="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" className="w-4 h-4 accent-quest-blue" checked={form.class_ids.includes(c.id)} onChange={() => toggleClass(c.id)} />
+                    <span className="text-sm text-quest-navy">{c.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-gray-700 mb-2">Assigned Subjects</p>
+              <div className="space-y-2 max-h-48 overflow-y-auto border border-blue-100 rounded-lg p-3 bg-blue-50/40">
+                {subjects.length === 0 && <p className="text-xs text-gray-400">No subjects yet. Add subjects first.</p>}
+                {subjects.map(s => (
+                  <label key={s.id} className="flex items-center gap-2 cursor-pointer">
+                    <input type="checkbox" className="w-4 h-4 accent-quest-blue" checked={form.subject_ids.includes(s.id)} onChange={() => toggleSubject(s.id)} />
+                    <span className="text-sm text-quest-navy">{s.name}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex gap-3">
+            <button type="submit" disabled={saving} className="btn-primary disabled:opacity-50">
+              {saving ? 'Saving...' : editingId ? 'Save Changes' : 'Add Teacher'}
+            </button>
+            {editingId && <button type="button" onClick={cancelEdit} className="btn-secondary">Cancel</button>}
+          </div>
+        </form>
+      </div>
+
+      <div className="card">
+        <SectionTitle>All Teachers</SectionTitle>
+        {teachers.length === 0 ? (
+          <p className="text-sm text-gray-400 text-center py-6">No teachers yet. Add one above.</p>
+        ) : (
+          <div className="space-y-3">
+            {teachers.map(t => (
+              <div key={t.id} className="border border-blue-100 rounded-xl p-4 bg-white">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
+                      <p className="font-semibold text-quest-navy">{t.name}</p>
+                      <span className="font-mono text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded">@{t.username}</span>
+                    </div>
+                    <p className="text-xs text-gray-500 mb-0.5">
+                      <span className="font-medium">Classes:</span> {getNames(t.class_ids ?? [], classes)}
+                    </p>
+                    <p className="text-xs text-gray-500">
+                      <span className="font-medium">Subjects:</span> {getNames(t.subject_ids ?? [], subjects)}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    <button onClick={() => startEdit(t)} className="text-quest-blue text-xs font-medium hover:underline">Edit</button>
+                    <button onClick={() => deleteTeacher(t.id, t.name)} className="text-red-500 text-xs font-bold hover:text-red-700">Delete</button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -346,7 +531,6 @@ function StudentsTab() {
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  // Manual add state
   const [manualStudent, setManualStudent] = useState({ reg_no: '', full_name: '', class_id: '' });
   const [manualStudentError, setManualStudentError] = useState('');
   const [manualStudentSuccess, setManualStudentSuccess] = useState('');
@@ -457,7 +641,6 @@ function StudentsTab() {
       <Alert type="success" msg={msg} />
       <Alert type="error" msg={err} />
 
-      {/* ── Manual Add Student ── */}
       <div className="bg-blue-50 rounded-xl border border-blue-200 p-5 mb-6">
         <h3 className="font-semibold text-quest-navy mb-4">Add Single Student</h3>
         <form onSubmit={handleManualAddStudent} className="space-y-3">
@@ -489,11 +672,7 @@ function StudentsTab() {
           </div>
           {manualStudentError && <p className="text-red-600 text-sm">{manualStudentError}</p>}
           {manualStudentSuccess && <p className="text-green-600 text-sm">{manualStudentSuccess}</p>}
-          <button
-            type="submit"
-            disabled={addingStudent}
-            className="btn-primary text-sm disabled:opacity-50"
-          >
+          <button type="submit" disabled={addingStudent} className="btn-primary text-sm disabled:opacity-50">
             {addingStudent ? 'Adding...' : '+ Add Student'}
           </button>
         </form>
@@ -572,7 +751,6 @@ function QuestionEditor({
         <button onClick={onDelete} className="text-red-400 hover:text-red-600 text-xs font-bold shrink-0">✕ Remove</button>
       </div>
 
-      {/* Question text — supports HTML via contentEditable for tables/formatting */}
       <div>
         <label className="block text-xs font-medium text-gray-600 mb-1">Question Text</label>
         <textarea
@@ -585,7 +763,6 @@ function QuestionEditor({
         <p className="text-xs text-gray-400 mt-0.5">For a table or diagram, use the image option below.</p>
       </div>
 
-      {/* Image */}
       <div>
         {previewSrc ? (
           <div className="relative inline-block">
@@ -600,7 +777,6 @@ function QuestionEditor({
         )}
       </div>
 
-      {/* Options */}
       <div className="grid sm:grid-cols-2 gap-2">
         {(['a', 'b', 'c', 'd'] as const).map(opt => (
           <div key={opt} className="flex items-center gap-2">
@@ -617,7 +793,6 @@ function QuestionEditor({
         ))}
       </div>
 
-      {/* Correct answer */}
       <div className="flex items-center gap-3 flex-wrap">
         <span className="text-xs font-medium text-gray-600">Correct Answer:</span>
         {['A', 'B', 'C', 'D'].map(opt => (
@@ -659,7 +834,6 @@ function QuestionsTab({ onStorageChange }: { onStorageChange: () => void }) {
     setPreviewLoading(false);
   }
 
-  // Questions in editor
   const [questions, setQuestions] = useState<EditableQuestion[]>([]);
   const [uploading, setUploading] = useState(false);
   const excelRef = useRef<HTMLInputElement>(null);
@@ -684,7 +858,6 @@ function QuestionsTab({ onStorageChange }: { onStorageChange: () => void }) {
   }
   useEffect(() => { load(); }, []);
 
-  // Excel upload
   async function handleExcelUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -738,7 +911,6 @@ function QuestionsTab({ onStorageChange }: { onStorageChange: () => void }) {
   }
 
   async function handleImagePick(i: number, file: File) {
-    // Show preview immediately
     const preview = URL.createObjectURL(file);
     setQuestions(prev => prev.map((q, idx) => idx === i ? { ...q, image_file: file, image_preview: preview } : q));
   }
@@ -762,7 +934,6 @@ function QuestionsTab({ onStorageChange }: { onStorageChange: () => void }) {
     if (!filterClass || !filterSubject) { setErr('Select a class and subject first.'); return; }
     if (questions.length === 0) { setErr('No questions to save.'); return; }
 
-    // Validate
     for (let i = 0; i < questions.length; i++) {
       const q = questions[i];
       if (!q.question_text.trim()) { setErr(`Question ${i + 1} has no text.`); return; }
@@ -772,7 +943,6 @@ function QuestionsTab({ onStorageChange }: { onStorageChange: () => void }) {
 
     setSaving(true); setErr(''); setMsg('');
 
-    // Upload pending images
     const withUrls: EditableQuestion[] = [];
     for (const q of questions) {
       if (q.image_file) {
@@ -823,13 +993,11 @@ function QuestionsTab({ onStorageChange }: { onStorageChange: () => void }) {
 
   return (
     <div className="space-y-6">
-      {/* Upload + editor section */}
       <div className="card">
         <SectionTitle>Questions Editor</SectionTitle>
         <Alert type="success" msg={msg} />
         <Alert type="error" msg={err} />
 
-        {/* Class + Subject selectors */}
         <div className="flex flex-wrap gap-3 mb-4">
           <select className="input w-auto" value={filterClass} onChange={e => setFilterClass(e.target.value)}>
             <option value="">Select Class</option>
@@ -847,17 +1015,12 @@ function QuestionsTab({ onStorageChange }: { onStorageChange: () => void }) {
           </div>
         )}
 
-        {/* Action buttons */}
         <div className="flex flex-wrap gap-3 mb-4">
           <label className={`btn-secondary cursor-pointer ${!canAct ? 'opacity-50 pointer-events-none' : ''}`}>
             {uploading ? 'Reading Excel...' : '📊 Upload Excel'}
             <input ref={excelRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={handleExcelUpload} disabled={!canAct} />
           </label>
-          <button
-            onClick={addBlankQuestion}
-            className={`btn-secondary ${!canAct ? 'opacity-50 cursor-not-allowed' : ''}`}
-            disabled={!canAct}
-          >
+          <button onClick={addBlankQuestion} className={`btn-secondary ${!canAct ? 'opacity-50 cursor-not-allowed' : ''}`} disabled={!canAct}>
             ✏️ Add Question Manually
           </button>
           {questions.length > 0 && (
@@ -867,23 +1030,17 @@ function QuestionsTab({ onStorageChange }: { onStorageChange: () => void }) {
           )}
         </div>
 
-        {/* Excel format hint */}
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-4 text-xs text-blue-700">
           <p className="font-semibold mb-1">Excel columns (row 1 must be header):</p>
           <p className="font-mono">question_text | option_a | option_b | option_c | option_d | correct_option</p>
           <p className="mt-1">correct_option must be A, B, C or D only. Images cannot be in Excel — add them manually after uploading.</p>
         </div>
 
-        {/* Question list */}
         {questions.length > 0 && (
           <div className="space-y-4">
             <div className="flex items-center justify-between">
               <p className="text-sm font-semibold text-quest-navy">{questions.length} question(s) — Review, edit, then Save</p>
-              <button
-                onClick={saveAll}
-                disabled={saving || !canAct}
-                className="btn-primary px-5"
-              >
+              <button onClick={saveAll} disabled={saving || !canAct} className="btn-primary px-5">
                 {saving ? 'Saving...' : `💾 Save All ${questions.length} Questions`}
               </button>
             </div>
@@ -900,18 +1057,13 @@ function QuestionsTab({ onStorageChange }: { onStorageChange: () => void }) {
                 />
               ))}
             </div>
-            <button
-              onClick={saveAll}
-              disabled={saving || !canAct}
-              className="btn-primary w-full mt-2"
-            >
+            <button onClick={saveAll} disabled={saving || !canAct} className="btn-primary w-full mt-2">
               {saving ? 'Saving...' : `💾 Save All ${questions.length} Questions`}
             </button>
           </div>
         )}
       </div>
 
-      {/* Question Banks table */}
       <div className="card">
         <SectionTitle>Question Banks</SectionTitle>
         <div className="overflow-x-auto">
@@ -944,11 +1096,9 @@ function QuestionsTab({ onStorageChange }: { onStorageChange: () => void }) {
         </div>
       </div>
 
-      {/* Question Preview Modal */}
       {previewBank && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center px-4 py-6">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
-            {/* Header */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-blue-100">
               <div>
                 <p className="font-bold text-quest-navy text-sm">{previewBank.className} — {previewBank.subjectName}</p>
@@ -963,7 +1113,6 @@ function QuestionsTab({ onStorageChange }: { onStorageChange: () => void }) {
               <div className="flex-1 flex items-center justify-center text-gray-400 py-12">No questions found.</div>
             ) : (
               <div className="flex-1 overflow-y-auto px-5 py-4">
-                {/* Navigator */}
                 <div className="flex flex-wrap gap-1.5 mb-4">
                   {previewQuestions.map((_: any, idx: number) => (
                     <button key={idx} onClick={() => setPreviewCurrent(idx)}
@@ -972,8 +1121,6 @@ function QuestionsTab({ onStorageChange }: { onStorageChange: () => void }) {
                     </button>
                   ))}
                 </div>
-
-                {/* Question */}
                 {(() => {
                   const pq = previewQuestions[previewCurrent];
                   return (
@@ -1004,14 +1151,11 @@ function QuestionsTab({ onStorageChange }: { onStorageChange: () => void }) {
               </div>
             )}
 
-            {/* Footer nav */}
             {!previewLoading && previewQuestions.length > 0 && (
               <div className="flex items-center justify-between px-5 py-3 border-t border-blue-50">
-                <button onClick={() => setPreviewCurrent(p => Math.max(0, p - 1))} disabled={previewCurrent === 0}
-                  className="btn-secondary text-xs px-4 py-2 disabled:opacity-40">← Prev</button>
+                <button onClick={() => setPreviewCurrent(p => Math.max(0, p - 1))} disabled={previewCurrent === 0} className="btn-secondary text-xs px-4 py-2 disabled:opacity-40">← Prev</button>
                 <span className="text-xs text-gray-400">{previewCurrent + 1} / {previewQuestions.length}</span>
-                <button onClick={() => setPreviewCurrent(p => Math.min(previewQuestions.length - 1, p + 1))} disabled={previewCurrent === previewQuestions.length - 1}
-                  className="btn-primary text-xs px-4 py-2 disabled:opacity-40">Next →</button>
+                <button onClick={() => setPreviewCurrent(p => Math.min(previewQuestions.length - 1, p + 1))} disabled={previewCurrent === previewQuestions.length - 1} className="btn-primary text-xs px-4 py-2 disabled:opacity-40">Next →</button>
               </div>
             )}
           </div>
@@ -1143,13 +1287,7 @@ function TestsTab() {
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Test Type</label>
-            <input
-              className="input"
-              list="test-type-list"
-              value={form.test_type}
-              onChange={e => setForm({ ...form, test_type: e.target.value })}
-              placeholder="e.g. CA 1, CA 2, Exam"
-            />
+            <input className="input" list="test-type-list" value={form.test_type} onChange={e => setForm({ ...form, test_type: e.target.value })} placeholder="e.g. CA 1, CA 2, Exam" />
             <datalist id="test-type-list">
               {testTypeOptions.map(t => <option key={t} value={t} />)}
             </datalist>
@@ -1182,15 +1320,8 @@ function TestsTab() {
           </div>
           <div className="sm:col-span-2">
             <label className="flex items-center gap-3 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={(form as any).randomize_options ?? false}
-                onChange={e => setForm({ ...form, randomize_options: e.target.checked } as any)}
-                className="w-4 h-4 accent-quest-blue"
-              />
-              <span className="text-sm font-medium text-gray-700">
-                🔀 Randomize option order (A/B/C/D shuffled differently for each student)
-              </span>
+              <input type="checkbox" checked={(form as any).randomize_options ?? false} onChange={e => setForm({ ...form, randomize_options: e.target.checked } as any)} className="w-4 h-4 accent-quest-blue" />
+              <span className="text-sm font-medium text-gray-700">🔀 Randomize option order (A/B/C/D shuffled differently for each student)</span>
             </label>
           </div>
           <div className="sm:col-span-2 flex gap-3">
@@ -1234,8 +1365,7 @@ function TestsTab() {
                   <td className="px-3 py-2 text-xs">{(t as any).total_marks ?? t.total_questions}/{t.total_questions}q</td>
                   <td className="px-3 py-2 text-xs text-gray-500">{t.start_time ? `${formatDT(t.start_time)} → ${formatDT(t.end_time)}` : '—'}</td>
                   <td className="px-3 py-2">
-                    <button onClick={() => toggleActive(t)}
-                      className={`px-2 py-0.5 rounded-full text-xs font-semibold ${t.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
+                    <button onClick={() => toggleActive(t)} className={`px-2 py-0.5 rounded-full text-xs font-semibold ${t.is_active ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>
                       {t.is_active ? 'Active' : 'Inactive'}
                     </button>
                   </td>
@@ -1344,7 +1474,6 @@ function ResultsTab() {
     XLSX.writeFile(wb, 'quest_broadsheet.xlsx');
   }
 
-  // Flexible result sheet
   const sheetResults = results.filter(r => r.class_id === sheetClass && r.subject_id === sheetSubject);
   const availableTypes = Array.from(new Set(sheetResults.map(r => r.test_type))).sort();
 
