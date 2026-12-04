@@ -102,7 +102,7 @@ export default function AdminPage() {
             <span className="text-quest-navy font-extrabold text-lg">Q</span>
           </div>
           <div>
-            <p className="font-bold text-sm leading-tight">Quest College CBT</p>
+            <p className="font-bold text-sm leading-tight">{process.env.NEXT_PUBLIC_PLATFORM_NAME ?? 'Quest College CBT'}</p>
             <p className="text-blue-200 text-xs">Admin Dashboard</p>
           </div>
         </div>
