@@ -188,7 +188,7 @@ export default function StudentLoginPage() {
             </div>
           )}
         </div>
-        <h1 className="text-3xl font-bold text-quest-navy">Quest College CBT</h1>
+        <h1 className="text-3xl font-bold text-quest-navy">{process.env.NEXT_PUBLIC_PLATFORM_NAME ?? 'Quest College CBT'}</h1>
         <p className="text-gray-500 mt-1">Computer Based Test Platform</p>
       </div>
 
@@ -278,9 +278,9 @@ export default function StudentLoginPage() {
       )}
 
       <p className="text-xs text-gray-400 mt-6 text-center">
-        &copy; {new Date().getFullYear()} Quest College. All rights reserved.
+        &copy; {new Date().getFullYear()} {process.env.NEXT_PUBLIC_SCHOOL_NAME ?? 'Quest College'}. All rights reserved.
         <br />
-        <span className="text-gray-300">Developed by Adekunle Temitope Olamilekan</span>
+        <span className="text-gray-300">Developed by {process.env.NEXT_PUBLIC_DEVELOPER_NAME ?? 'Adekunle Temitope Olamilekan'}</span>
       </p>
     </div>
   );
