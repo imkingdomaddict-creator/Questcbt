@@ -47,7 +47,7 @@ export default function AdminLogin() {
             )}
           </div>
           <h1 className="text-2xl font-black text-quest-navy">Admin Login</h1>
-          <p className="text-gray-500 text-sm mt-1">Quest CBT Dashboard</p>
+          <p className="text-gray-500 text-sm mt-1">{process.env.NEXT_PUBLIC_PLATFORM_NAME ?? 'Quest College CBT'} Dashboard</p>
         </div>
         <div className="card">
           <form onSubmit={handleSubmit} className="space-y-4">
