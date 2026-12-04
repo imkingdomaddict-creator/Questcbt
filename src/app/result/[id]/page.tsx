@@ -45,11 +45,13 @@ export default function ResultPage() {
 
           {/* School logo */}
           <div className="flex justify-center mb-5">
-            <div className="w-14 h-14 rounded-2xl overflow-hidden bg-quest-navy flex items-center justify-center">
+            <div className="w-14 h-14 rounded-2xl overflow-hidden border-2 border-quest-navy flex items-center justify-center" style={{ background: logoUrl ? '#fff' : undefined }}>
               {logoUrl ? (
-                <img src={logoUrl} alt="School logo" className="w-full h-full object-contain p-1" />
+                <img src={logoUrl} alt="School logo" className="w-full h-full object-contain" />
               ) : (
-                <span className="text-white text-xl font-extrabold">Q</span>
+                <div className="w-full h-full bg-quest-navy flex items-center justify-center">
+                  <span className="text-white text-xl font-extrabold">Q</span>
+                </div>
               )}
             </div>
           </div>
@@ -81,6 +83,10 @@ export default function ResultPage() {
               <span className="font-bold text-quest-navy">{new Date(result.created_at).toLocaleDateString()}</span>
             </div>
           </div>
+
+          <p className="text-xs text-gray-400 mb-4">
+            {process.env.NEXT_PUBLIC_SCHOOL_NAME ?? 'Quest College'} &mdash; {process.env.NEXT_PUBLIC_PLATFORM_NAME ?? 'Quest College CBT'}
+          </p>
 
           <button onClick={() => router.push('/')} className="btn-primary w-full">
             Done
